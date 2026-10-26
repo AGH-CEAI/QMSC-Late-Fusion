@@ -71,7 +71,7 @@ def svm_accuracy_check():
 
     kernels = kernel_functions.KernelFactory(data_dim=data_dim)
 
-    for name, kernel in kernels.as_dict.items():
+    for name, kernel in kernels.kernels.items():
         print(
             name,
             svm_precomputed_kernel_accuracy(

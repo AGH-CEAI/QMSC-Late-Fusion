@@ -1,22 +1,8 @@
 import math
 from dataclasses import dataclass, field
 
+import numpy as np
 import pennylane as qml
-
-
-def circuit_to_kernel(dev, circuit, circuit_params={}):
-    """
-    Takes quantum device and circuit as arguments and returns kernel function.
-    Source: https://pennylane.ai/demos/tutorial_kernels_module
-    """
-
-    @qml.qnode(dev)
-    def kernel(x1, x2):
-        circuit(x1, wires=dev.wires, **circuit_params)
-        qml.adjoint(circuit)(x2, wires=dev.wires, **circuit_params)
-        return qml.probs(wires=dev.wires)
-
-    return lambda x1, x2: kernel(x1, x2)[0]
 
 
 def repeated_amplitude_encoding(n_reapeats: int):
@@ -39,60 +25,79 @@ class KernelFactory:
         self.dev_amp = qml.device("lightning.qubit", wires=n_wires_amp_emb)
 
     @property
-    def x_angle(self):
-        return circuit_to_kernel(
-            self.dev_angle, qml.templates.AngleEmbedding, {"rotation": "X"}
-        )
-
-    @property
-    def y_angle(self):
-        return circuit_to_kernel(
-            self.dev_angle, qml.templates.AngleEmbedding, {"rotation": "Y"}
-        )
-
-    @property
-    def amplitude(self):
-        return circuit_to_kernel(
-            self.dev_amp, repeated_amplitude_encoding(n_reapeats=1)
-        )
-
-    @property
-    def r2_amplitude(self):
-        return circuit_to_kernel(
-            self.dev_amp, repeated_amplitude_encoding(n_reapeats=2)
-        )
-
-    @property
-    def r3_amplitude(self):
-        return circuit_to_kernel(
-            self.dev_amp, repeated_amplitude_encoding(n_reapeats=3)
-        )
-
-    @property
-    def iqp(self):
-        return circuit_to_kernel(self.dev_angle, qml.IQPEmbedding)
-
-    @property
-    def r2_iqp(self):
-        return circuit_to_kernel(
-            self.dev_angle, qml.IQPEmbedding, {"n_repeats": 2}
-        )
-
-    @property
-    def r3_iqp(self):
-        return circuit_to_kernel(
-            self.dev_angle, qml.IQPEmbedding, {"n_repeats": 3}
-        )
-
-    @property
-    def as_dict(self):
+    def raw_circuits(self):
         return {
-            "x_angle": self.x_angle,
-            "y_angle": self.y_angle,
-            "amplitude": self.amplitude,
-            "r2_amplitude": self.r2_amplitude,
-            "r3_amplitude": self.r3_amplitude,
-            "iqp": self.iqp,
-            "r2_iqp": self.r2_iqp,
-            "r3_iqp": self.r3_iqp,
+            "x_angle": (
+                self.dev_angle,
+                qml.templates.AngleEmbedding,
+                {"rotation": "X"},
+            ),
+            "y_angle": (
+                self.dev_angle,
+                qml.templates.AngleEmbedding,
+                {"rotation": "Y"},
+            ),
+            "amplitude": (
+                self.dev_amp,
+                repeated_amplitude_encoding(n_reapeats=1),
+                {},
+            ),
+            "r2_amplitude": (
+                self.dev_amp,
+                repeated_amplitude_encoding(n_reapeats=2),
+                {},
+            ),
+            "r3_amplitude": (
+                self.dev_amp,
+                repeated_amplitude_encoding(n_reapeats=3),
+                {},
+            ),
+            "iqp": (self.dev_angle, qml.IQPEmbedding, {}),
+            "r2_iqp": (self.dev_angle, qml.IQPEmbedding, {"n_repeats": 2}),
+            "r3_iqp": (self.dev_angle, qml.IQPEmbedding, {"n_repeats": 3}),
+            "r4_iqp": (self.dev_angle, qml.IQPEmbedding, {"n_repeats": 4}),
+        }
+
+    def _circuit_to_kernel(self, dev, circuit, circuit_params):
+        """
+        Takes quantum device and circuit as arguments and returns kernel function.
+        Source: https://pennylane.ai/demos/tutorial_kernels_module
+        """
+
+        @qml.qnode(dev)
+        def kernel(x1, x2):
+            circuit(x1, wires=dev.wires, **circuit_params)
+            qml.adjoint(circuit)(x2, wires=dev.wires, **circuit_params)
+            return qml.probs(wires=dev.wires)
+
+        return lambda x1, x2: kernel(x1, x2)[0]
+
+    def _get_pauli_vectors_func(self, dev, circuit, circuit_params):
+        """
+        Return function that returns Pauli expectation vectors for each input using the given embedding.
+        Source: https://pennylane.ai/demos/tutorial_huang_geometric_kernel_difference
+        """
+        observables = []
+        for i in range(dev.wires):
+            observables.extend([qml.PauliX(i), qml.PauliY(i), qml.PauliZ(i)])
+
+        @qml.qnode(dev)
+        def pauli_qnode(x):
+            circuit(x, wires=dev.wires, **circuit_params)
+            return [qml.expval(obs) for obs in observables]
+
+        return lambda X: np.array([pauli_qnode(x) for x in X])
+
+    @property
+    def kernels(self):
+        return {
+            name: self._circuit_to_kernel(dev, circ, params)
+            for name, (dev, circ, params) in self.raw_circuits.items()
+        }
+
+    @property
+    def pauli_vectors(self):
+        return {
+            name: self._get_pauli_vectors_func(dev, circ, params)
+            for name, (dev, circ, params) in self.raw_circuits.items()
         }
