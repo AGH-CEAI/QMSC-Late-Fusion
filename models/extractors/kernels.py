@@ -90,6 +90,7 @@ class KernelFactory:
 
     @property
     def kernels(self):
+        """Builds the dictionary with the kernels (functions returning Gram matrix) from all the circuits included in this class."""
         return {
             name: self._circuit_to_kernel(dev, circ, params)
             for name, (dev, circ, params) in self.raw_circuits.items()
@@ -97,6 +98,7 @@ class KernelFactory:
 
     @property
     def pauli_vectors(self):
+        """Builds the dictionary with the functions returning Pauli observables (X, Y and Z axis for each local qubit) from all the circuits included in this class."""
         return {
             name: self._get_pauli_vectors_func(dev, circ, params)
             for name, (dev, circ, params) in self.raw_circuits.items()
