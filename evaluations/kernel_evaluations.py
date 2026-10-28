@@ -78,3 +78,26 @@ def svm_accuracy_check():
                 data=data, kernel=kernel, random_state=random_state
             ),
         )
+
+
+def svm_g_difference_check():
+    data_dim = 6
+    random_state = 42
+    data = HiddenManifold(dim=data_dim)
+    x_train, y_train = data.get_train()
+
+    kernels = kernel_functions.KernelFactory(data_dim=data_dim)
+    rbf = kernel_functions.classical_rbf_kernel(x_train)
+
+    print("\nQ Kernels:\n")
+    for name, kernel in kernels.kernels.items():
+        q_kernel = qml.kernels.square_kernel_matrix(x_train, kernel)
+        print(f"{name} : {compute_g(rbf, q_kernel)}")
+
+    print("\n\nPQK:\n")
+    for name, kernel in kernels.pauli_vectors.items():
+        new_input = kernel(x_train)
+        q_kernel = kernel_functions.classical_rbf_kernel(
+            new_input, gamma=kernel_functions.calculate_gamma(new_input)
+        )
+        print(f"{name} : {compute_g(rbf, q_kernel)}")

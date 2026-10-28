@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pennylane as qml
+from sklearn.metrics.pairwise import rbf_kernel
 
 
 def repeated_amplitude_encoding(n_reapeats: int):
@@ -78,7 +79,7 @@ class KernelFactory:
         Source: https://pennylane.ai/demos/tutorial_huang_geometric_kernel_difference
         """
         observables = []
-        for i in range(dev.wires):
+        for i in dev.wires:
             observables.extend([qml.PauliX(i), qml.PauliY(i), qml.PauliZ(i)])
 
         @qml.qnode(dev)
@@ -90,7 +91,7 @@ class KernelFactory:
 
     @property
     def kernels(self):
-        """Builds the dictionary with the kernels (functions returning Gram matrix) from all the circuits included in this class."""
+        """Builds the dictionary with the kernels from all the circuits included in this class."""
         return {
             name: self._circuit_to_kernel(dev, circ, params)
             for name, (dev, circ, params) in self.raw_circuits.items()
@@ -103,3 +104,14 @@ class KernelFactory:
             name: self._get_pauli_vectors_func(dev, circ, params)
             for name, (dev, circ, params) in self.raw_circuits.items()
         }
+
+
+def classical_rbf_kernel(X, gamma=1.0):
+    return rbf_kernel(X, gamma=gamma)
+
+
+def calculate_gamma(vectors):
+    """Use heuristic gamma = 1 / (d * var) for RBF kernel on Pauli space."""
+    d = vectors.shape[1]
+    var = np.var(vectors)
+    return 1.0 / (d * var) if var > 1e-8 else 1.0
