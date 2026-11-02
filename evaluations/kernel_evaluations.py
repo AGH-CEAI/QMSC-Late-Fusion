@@ -26,14 +26,16 @@ def svm_precomputed_kernel_accuracy(data, kernel, random_state):
     return accuracy_score(y_true=y_test, y_pred=preds)
 
 
-def svm_callable_kernel_accuracy(data, kernel, random_state):
+def svm_pqk_rbf_accuracy(data, pqk_func, random_state):
     x_train, y_train = data.get_train()
     x_test, y_test = data.get_test()
 
-    svm = SVC(kernel=kernel, random_state=random_state)
+    pqk_x_train = pqk_func(x_train)
+    pqk_x_test = pqk_func(x_test)
 
-    svm.fit(x_train, y_train)
-    preds = svm.predict(x_test)
+    svm = SVC(kernel="rbf", random_state=random_state)
+    svm.fit(pqk_x_train, y_train)
+    preds = svm.predict(pqk_x_test)
 
     return accuracy_score(y_true=y_test, y_pred=preds)
 
@@ -71,6 +73,7 @@ def svm_accuracy_check():
 
     kernels = kernel_functions.KernelFactory(data_dim=data_dim)
 
+    print("\nQ Kernels:\n")
     for name, kernel in kernels.kernels.items():
         print(
             name,
@@ -78,6 +81,13 @@ def svm_accuracy_check():
                 data=data, kernel=kernel, random_state=random_state
             ),
         )
+
+    print("\n\nPQK:\n")
+    for name, kernel in kernels.pauli_vectors.items():
+        acc = svm_pqk_rbf_accuracy(
+            data=data, pqk_func=kernel, random_state=random_state
+        )
+        print(f"{name} : {acc}")
 
 
 def svm_g_difference_check():
@@ -87,7 +97,9 @@ def svm_g_difference_check():
     x_train, y_train = data.get_train()
 
     kernels = kernel_functions.KernelFactory(data_dim=data_dim)
-    rbf = kernel_functions.classical_rbf_kernel(x_train)
+    rbf = kernel_functions.classical_rbf_kernel(
+        x_train, gamma=kernel_functions.calculate_gamma(x_train)
+    )
 
     print("\nQ Kernels:\n")
     for name, kernel in kernels.kernels.items():
