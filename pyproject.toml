@@ -11,6 +11,7 @@ dependencies = [
     "h5py>=3.16.0",
     "matplotlib>=3.11.2",
     "mlflow>=3.16.1",
+    "optuna>=5.0.0",
     "pennylane>=0.45.1",
     "pennylane-qiskit>=0.39.0",
     "psycopg2>=2.9.13",
