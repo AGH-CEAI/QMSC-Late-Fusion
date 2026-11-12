@@ -11,7 +11,7 @@ import utils.mlflow as mf
 from data.hidden_manifold import BaseDataLoader
 
 
-class ExperimentRunner:
+class EnsambleExperimentRunner:
     """
     Executes a machine learning experiment using cross-validation.
     """

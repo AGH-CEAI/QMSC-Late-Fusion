@@ -2,7 +2,7 @@ import pennylane as qml
 import sklearn as sk
 from sklearn.neural_network import MLPClassifier
 
-from core.experiment_runner import ExperimentRunner
+from core.experiment_runner import EnsambleExperimentRunner
 from data.hidden_manifold import HiddenManifold
 from models.extractors.reservoir import get_angle_embedding, get_random_qc
 
@@ -53,7 +53,7 @@ def get_dataloader_(config):
 def single_dev_noiseless_exp(config: dict):
     quantum_circuits = [get_angle_embedding(config["reservoir"]["num_qubits"])]
 
-    exp = ExperimentRunner(
+    exp = EnsambleExperimentRunner(
         data_loader=get_dataloader_(),
         quantum_circuits=quantum_circuits,
         classifier=get_classifier_(config),
@@ -68,7 +68,7 @@ def single_dev_noiseless_exp(config: dict):
 def single_dev_random_noiseless_exp(config: dict):
     quantum_circuits = [get_random_qc_(config)]
 
-    exp = ExperimentRunner(
+    exp = EnsambleExperimentRunner(
         data_loader=get_dataloader_(config),
         quantum_circuits=quantum_circuits,
         classifier=get_classifier_(config),
@@ -92,7 +92,7 @@ def different_classifiers_exp(config: dict):
     ]
 
     for classifier in classifiers:
-        exp = ExperimentRunner(
+        exp = EnsambleExperimentRunner(
             data_loader=get_dataloader_(config),
             quantum_circuits=quantum_circuits,
             classifier=classifier,
@@ -106,7 +106,7 @@ def different_classifiers_exp(config: dict):
 def svc_classifiers_exp(config: dict):
     quantum_circuits = [get_random_qc_(config)]
 
-    exp = ExperimentRunner(
+    exp = EnsambleExperimentRunner(
         data_loader=get_dataloader_(config),
         quantum_circuits=quantum_circuits,
         classifier=get_classifier_(config),
