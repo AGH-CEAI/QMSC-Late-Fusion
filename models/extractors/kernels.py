@@ -91,15 +91,17 @@ class KernelFactory:
         return lambda x1, x2, params=None: kernel_qnode(x1, x2, params)[0]
 
     @property
-    def kernels(self):
+    def kernels(self, ansatz_fn=None):
         return {
-            name: self.get_fidelity_kernel(name) for name in self.embeddings
+            name: self.get_fidelity_kernel(name, ansatz_fn)
+            for name in self.embeddings
         }
 
     @property
-    def pauli_vectors(self):
+    def pauli_vectors(self, ansatz_fn=None):
         return {
-            name: self.get_pauli_extractor(name) for name in self.embeddings
+            name: self.get_pauli_extractor(name, ansatz_fn)
+            for name in self.embeddings
         }
 
 
