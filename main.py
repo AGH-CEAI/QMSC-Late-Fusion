@@ -8,7 +8,7 @@ def main():
     with open("config/config.yaml", "r") as f:
         config = yaml.safe_load(f)
 
-    eval.svm_g_difference_check()
+    eval.svm_quantum_improvement()
 
 
 if __name__ == "__main__":
