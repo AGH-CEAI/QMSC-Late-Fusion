@@ -1,17 +1,15 @@
 import math
 from dataclasses import dataclass, field
+from functools import partial
 
 import numpy as np
 import pennylane as qml
 from sklearn.metrics.pairwise import rbf_kernel
 
 
-def repeated_amplitude_encoding(n_reapeats: int):
-    def circuit(x, wires):
-        for i in range(n_reapeats):
-            qml.AmplitudeEmbedding(x, wires, pad_with=True, normalize=True)
-
-    return circuit
+def repeated_amplitude_encoding(x, wires, n_repeats=1):
+    for _ in range(n_repeats):
+        qml.AmplitudeEmbedding(x, wires=wires, pad_with=True, normalize=True)
 
 
 @dataclass
@@ -22,87 +20,86 @@ class KernelFactory:
 
     def __post_init__(self):
         self.dev_angle = qml.device("lightning.qubit", wires=self.data_dim)
-        n_wires_amp_emb = math.ceil(math.log(self.data_dim, 2))
-        self.dev_amp = qml.device("lightning.qubit", wires=n_wires_amp_emb)
+        n_wires_amp = math.ceil(math.log(self.data_dim, 2))
+        self.dev_amp = qml.device("lightning.qubit", wires=n_wires_amp)
 
     @property
-    def raw_circuits(self):
+    def embeddings(self):
+        """Słownik samych funkcji kodujących (czysto, bez zbędnych krotek ze słownikami)."""
         return {
             "x_angle": (
                 self.dev_angle,
-                qml.templates.AngleEmbedding,
-                {"rotation": "X"},
+                partial(qml.AngleEmbedding, rotation="X"),
             ),
             "y_angle": (
                 self.dev_angle,
-                qml.templates.AngleEmbedding,
-                {"rotation": "Y"},
+                partial(qml.AngleEmbedding, rotation="Y"),
             ),
             "amplitude": (
                 self.dev_amp,
-                repeated_amplitude_encoding(n_reapeats=1),
-                {},
+                partial(repeated_amplitude_encoding, n_repeats=1),
             ),
             "r2_amplitude": (
                 self.dev_amp,
-                repeated_amplitude_encoding(n_reapeats=2),
-                {},
+                partial(repeated_amplitude_encoding, n_repeats=2),
             ),
-            "r3_amplitude": (
-                self.dev_amp,
-                repeated_amplitude_encoding(n_reapeats=3),
-                {},
-            ),
-            "iqp": (self.dev_angle, qml.IQPEmbedding, {}),
-            "r2_iqp": (self.dev_angle, qml.IQPEmbedding, {"n_repeats": 2}),
-            "r3_iqp": (self.dev_angle, qml.IQPEmbedding, {"n_repeats": 3}),
-            "r4_iqp": (self.dev_angle, qml.IQPEmbedding, {"n_repeats": 4}),
+            "iqp": (self.dev_angle, qml.IQPEmbedding),
+            "r2_iqp": (self.dev_angle, partial(qml.IQPEmbedding, n_repeats=2)),
         }
 
-    def _circuit_to_kernel(self, dev, circuit, circuit_params):
+    def get_pauli_extractor(self, emb_name: str, ansatz_fn=None):
         """
-        Takes quantum device and circuit as arguments and returns kernel function.
-        Source: https://pennylane.ai/demos/tutorial_kernels_module
+        Zwraca funkcję wyciągającą cechy (Pauli X, Y, Z) dla podanego embeddingu
+        oraz opcjonalnej warstwy parametrycznej (ansatz_fn).
         """
+        dev, embedding = self.embeddings[emb_name]
+
+        observables = [
+            obs(i)
+            for i in dev.wires
+            for obs in (qml.PauliX, qml.PauliY, qml.PauliZ)
+        ]
 
         @qml.qnode(dev)
-        def kernel(x1, x2):
-            circuit(x1, wires=dev.wires, **circuit_params)
-            qml.adjoint(circuit)(x2, wires=dev.wires, **circuit_params)
-            return qml.probs(wires=dev.wires)
+        def pauli_qnode(x, params=None):
+            # 1. Warstwa kodowania danych
+            embedding(x, wires=dev.wires)
 
-        return lambda x1, x2: kernel(x1, x2)[0]
+            # 2. Opcjonalna warstwa trenowalna (np. BasicEntanglerLayers)
+            if ansatz_fn is not None and params is not None:
+                ansatz_fn(params, wires=dev.wires)
 
-    def _get_pauli_vectors_func(self, dev, circuit, circuit_params):
-        """
-        Return function that returns Pauli expectation vectors for each input using the given embedding.
-        Source: https://pennylane.ai/demos/tutorial_huang_geometric_kernel_difference
-        """
-        observables = []
-        for i in dev.wires:
-            observables.extend([qml.PauliX(i), qml.PauliY(i), qml.PauliZ(i)])
-
-        @qml.qnode(dev)
-        def pauli_qnode(x):
-            circuit(x, wires=dev.wires, **circuit_params)
             return [qml.expval(obs) for obs in observables]
 
-        return lambda X: np.array([pauli_qnode(x) for x in X])
+        return lambda X, params=None: np.stack(
+            [pauli_qnode(x, params) for x in X]
+        )
+
+    def get_fidelity_kernel(self, emb_name: str, ansatz_fn=None):
+        """Zwraca klasyczny kernel kwantowy (oparty na wierności stanów)."""
+        dev, embedding = self.embeddings[emb_name]
+
+        @qml.qnode(dev)
+        def kernel_qnode(x1, x2, params=None):
+            embedding(x1, wires=dev.wires)
+            if ansatz_fn is not None and params is not None:
+                ansatz_fn(params, wires=dev.wires)
+                qml.adjoint(ansatz_fn)(params, wires=dev.wires)
+            qml.adjoint(embedding)(x2, wires=dev.wires)
+            return qml.probs(wires=dev.wires)
+
+        return lambda x1, x2, params=None: kernel_qnode(x1, x2, params)[0]
 
     @property
     def kernels(self):
-        """Builds the dictionary with the kernels from all the circuits included in this class."""
         return {
-            name: self._circuit_to_kernel(dev, circ, params)
-            for name, (dev, circ, params) in self.raw_circuits.items()
+            name: self.get_fidelity_kernel(name) for name in self.embeddings
         }
 
     @property
     def pauli_vectors(self):
-        """Builds the dictionary with the functions returning Pauli observables (X, Y and Z axis for each local qubit) from all the circuits included in this class."""
         return {
-            name: self._get_pauli_vectors_func(dev, circ, params)
-            for name, (dev, circ, params) in self.raw_circuits.items()
+            name: self.get_pauli_extractor(name) for name in self.embeddings
         }
 
 
