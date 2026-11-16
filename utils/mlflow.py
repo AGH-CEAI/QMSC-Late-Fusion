@@ -89,7 +89,7 @@ def log_cross_val_metrics(score: Dict[str, Any]) -> None:
 
 def evaluate_model(model, X_test, y_test):
     signature = infer_signature(X_test, model.predict(X_test))
-    mlflow.sklearn.log_model(
+    mlflow.sklearn.log_model(  # pyright: ignore[reportPrivateImportUsage]
         sk_model=model,
         name="model",
         signature=signature,
@@ -103,7 +103,7 @@ def evaluate_model(model, X_test, y_test):
     eval_data["prediction"] = y_pred
 
     mlflow.log_params(model.get_params())
-    mlflow.models.evaluate(
+    mlflow.models.evaluate(  # pyright: ignore[reportPrivateImportUsage]
         model=None,
         data=eval_data,
         targets="label",
@@ -119,6 +119,6 @@ def evaluate_model(model, X_test, y_test):
 
 def log_sk_model(model, model_name, data):
     signature = infer_signature(data, model.predict(data))
-    mlflow.sklearn.log_model(
+    mlflow.sklearn.log_model(  # pyright: ignore[reportPrivateImportUsage]
         sk_model=model, name=model_name, signature=signature
     )

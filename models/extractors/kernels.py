@@ -17,8 +17,8 @@ def repeated_amplitude_encoding(n_reapeats: int):
 @dataclass
 class KernelFactory:
     data_dim: int
-    dev_angle: qml.device = field(init=False)
-    dev_amp: qml.device = field(init=False)
+    dev_angle: qml.device = field(init=False)  # pyright: ignore[reportGeneralTypeIssues]
+    dev_amp: qml.device = field(init=False)  # pyright: ignore[reportGeneralTypeIssues]
 
     def __post_init__(self):
         self.dev_angle = qml.device("lightning.qubit", wires=self.data_dim)
