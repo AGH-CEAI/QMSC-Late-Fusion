@@ -107,6 +107,15 @@ def classical_rbf_kernel(X, gamma=1.0):
     return rbf_kernel(X, gamma=gamma)
 
 
+def rbf_gram_matrix(features, gamma):
+    return np.array(
+        [
+            [np.exp(-gamma * np.sum((f1 - f2) ** 2)) for f2 in features]
+            for f1 in features
+        ]
+    )
+
+
 def calculate_gamma(vectors):
     """Use heuristic gamma = 1 / (d * var) for RBF kernel on Pauli space."""
     d = vectors.shape[1]
