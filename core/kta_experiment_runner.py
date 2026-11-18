@@ -1,16 +1,15 @@
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Callable
 
 import mlflow
-import numpy as np
-from pennylane import QNode
-from sklearn import StratifiedKFold, cross_validate
-from sklearn.metrics.pairwise import rbf_kernel
-from sklearn.svm import SVC
+from pennylane import numpy as np
+from sklearn.model_selection import StratifiedKFold
 
 import utils.mlflow as mf
 from data.base import BaseDataLoader
 from kernel_learning.kta import optimize_pqk_kta, pqk_kta_cost
+
+# pyright: reportAttributeAccessIssue=false
 
 
 @dataclass
@@ -21,16 +20,16 @@ class PqkCvConfig:
     n_folds: int = 5
     steps: int = 100
     lr: float = 0.01
-    params_shape: list = [0, 0]
+    params_shape: tuple = (0, 0)
 
     # Classical Kernel
     classical_kernel: str = "rbf"
-    gamma: None | str | float = 1
+    gamma: None | str | float = 1.0
 
 
 def run_pqk_kta_cv(
     data_loader: BaseDataLoader,
-    q_circuit: QNode,
+    q_circuit: Callable,
     config: PqkCvConfig,
 ) -> float:
     # Load data
@@ -54,14 +53,22 @@ def run_pqk_kta_cv(
                 Y=y[train_index],
                 extractor=q_circuit,
                 init_params=np.random.uniform(
-                    0, 2 * np.pi, size=config.params_shape, requires_grad=True
+                    0,
+                    2 * np.pi,
+                    size=config.params_shape,
+                    requires_grad=True,
+                    seed=config.seed,
                 ),
                 init_gamma=config.gamma,
                 steps=config.steps,
                 lr=config.lr,
             )
             score[f"test_kta_{i + 1}"] = -pqk_kta_cost(
-                params=params, gamma=gamma, X=X[test_index], Y=y[test_index]
+                params=params,
+                gamma=gamma,
+                X=X[test_index],
+                Y=y[test_index],
+                extractor_fn=q_circuit,
             )
             score[f"train_kta_{i + 1}"] = history[-1]
 

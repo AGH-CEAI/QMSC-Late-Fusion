@@ -11,7 +11,8 @@ def target_alignment(K, Y):
 
     T = np.outer(Y, Y)
     inner_product = np.sum(K * T)
-    norm = np.sqrt(np.sum(K * K) * np.sum(T * T))
+    norm_T_sq = float(np.sum(T * T))
+    norm = np.sqrt(np.sum(K * K) * norm_T_sq)
     inner_product = inner_product / norm
 
     return inner_product

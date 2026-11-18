@@ -2,8 +2,8 @@ import math
 from dataclasses import dataclass, field
 from functools import partial
 
-import numpy as np
 import pennylane as qml
+import pennylane.numpy as np
 from sklearn.metrics.pairwise import rbf_kernel
 
 
