@@ -47,7 +47,7 @@ def optimize_pqk_kta(X, Y, extractor, init_params, init_gamma, steps, lr):
 
         if (step + 1) % 10 == 0 or step == 0:
             print(
-                f"Step {step + 1:3d} | KTA: {current_kta:.4f} | Gamma: {float(gamma):.4f}"
+                f"Step {step + 1} | KTA: {current_kta:.4f} | Gamma: {float(gamma):.4f}"
             )
 
     return params, float(gamma), history
