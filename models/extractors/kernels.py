@@ -6,6 +6,8 @@ import pennylane as qml
 import pennylane.numpy as np
 from sklearn.metrics.pairwise import rbf_kernel
 
+# pyright: reportAttributeAccessIssue=false
+
 
 def repeated_amplitude_encoding(x, wires, n_repeats=1):
     for _ in range(n_repeats):
