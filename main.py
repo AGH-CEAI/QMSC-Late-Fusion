@@ -8,7 +8,7 @@ def main():
     with open("config/config.yaml", "r") as f:
         config = yaml.safe_load(f)
 
-    exp.run_single_kta_exp()
+    exp.run_multiple_kta_exp()
 
 
 if __name__ == "__main__":

@@ -15,10 +15,31 @@ def run_single_kta_exp():
             n_layers=1, n_wires=len(kernel_factory.dev_amp.wires)
         ),
         lr=0.1,
+        ansatz=ansatz,
+        embedding="r2_amplitude",
     )
 
-    q_circuit = kernel_factory.get_pauli_extractor(
-        emb_name="r2_amplitude", ansatz_fn=ansatz
-    )
+    run_pqk_kta_cv(data_loader=dataset, config=config)
 
-    run_pqk_kta_cv(data_loader=dataset, q_circuit=q_circuit, config=config)
+
+def run_multiple_kta_exp():
+    dataset = HiddenManifold()
+    kernel_factory = KernelFactory(6)
+    ansatzes = [
+        qml.StronglyEntanglingLayers,
+        qml.BasicEntanglerLayers,
+        qml.SimplifiedTwoDesign,
+    ]
+
+    # Loop over all embedding-ansatz combinations
+    for ansatz in ansatzes:
+        for emb in kernel_factory.embeddings:
+            config = PqkCvConfig(
+                embedding=emb,
+                params_shape=ansatz.shape(
+                    n_layers=1,
+                    n_wires=len(kernel_factory.embeddings[emb][0].wires),
+                ),
+            )
+
+            run_pqk_kta_cv(data_loader=dataset, config=config)

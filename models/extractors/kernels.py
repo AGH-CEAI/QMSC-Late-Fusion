@@ -47,6 +47,7 @@ class KernelFactory:
             ),
             "iqp": (self.dev_angle, qml.IQPEmbedding),
             "r2_iqp": (self.dev_angle, partial(qml.IQPEmbedding, n_repeats=2)),
+            "r3_iqp": (self.dev_angle, partial(qml.IQPEmbedding, n_repeats=3)),
         }
 
     def get_pauli_extractor(self, emb_name: str, ansatz_fn=None):
