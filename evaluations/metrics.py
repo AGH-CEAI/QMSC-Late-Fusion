@@ -37,7 +37,7 @@ def quantum_circuit_expressibility(
         states.append(state)
 
     overlaps = [
-        qml.math.fidelity_statevector(s1, s2)
+        qml.math.fidelity_statevector(s1, s2)  # pyright: ignore[reportAttributeAccessIssue]
         for s1, s2 in combinations(states, 2)
     ]
     N = num_samples
