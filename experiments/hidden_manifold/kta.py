@@ -1,6 +1,6 @@
 import pennylane as qml
 
-from core.kta_experiment_runner import PqkCvConfig, run_pqk_kta_cv
+from core.kta_experiment_runner import PqkCvConfig, run_pqk_kta, run_pqk_kta_cv
 from data.hidden_manifold import HiddenManifold
 from models.extractors.kernels import KernelFactory
 
@@ -35,11 +35,15 @@ def run_multiple_kta_exp():
     for ansatz in ansatzes:
         for emb in kernel_factory.embeddings:
             config = PqkCvConfig(
+                run_name=f"KTA {emb}–{ansatz.__name__}",
                 embedding=emb,
+                ansatz=ansatz,
                 params_shape=ansatz.shape(
                     n_layers=1,
                     n_wires=len(kernel_factory.embeddings[emb][0].wires),
                 ),
+                n_folds=0,
+                steps=200,
             )
 
-            run_pqk_kta_cv(data_loader=dataset, config=config)
+            run_pqk_kta(data_loader=dataset, config=config)
