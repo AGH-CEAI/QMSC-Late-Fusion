@@ -13,3 +13,7 @@ class BaseDataLoader(ABC):
     @abstractmethod
     def get_train(self):
         raise NotImplementedError
+
+    @abstractmethod
+    def get_test(self):
+        raise NotImplementedError
