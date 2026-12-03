@@ -1,20 +1,20 @@
 from typing import List, Tuple
 
 from pennylane import QNode
-from sklearn.neural_network import MLPClassifier
+from sklearn.base import BaseEstimator
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
 
 
 def build_reservoir_estimator(
-    qc: QNode, classifier: MLPClassifier
+    qc: QNode, classifier: BaseEstimator
 ) -> Pipeline:
     qc_trans = FunctionTransformer(qc)
     return Pipeline(steps=[("qc", qc_trans), ("nn", classifier)])
 
 
 def build_estimators(
-    quantum_circuits: List[QNode], classifier: MLPClassifier
+    quantum_circuits: List[QNode], classifier: BaseEstimator
 ) -> List[Tuple[str, Pipeline]]:
     estimators = list()
     for i, qc in enumerate(quantum_circuits):
