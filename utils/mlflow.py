@@ -122,3 +122,14 @@ def log_sk_model(model, model_name, data):
     mlflow.sklearn.log_model(  # pyright: ignore[reportPrivateImportUsage]
         sk_model=model, name=model_name, signature=signature
     )
+
+
+def log_numpy_artifact(filename: str, **kwargs):
+    if not filename.endswith(".npz"):
+        filename += ".npz"
+    try:
+        np.savez(filename, **kwargs)
+        mlflow.log_artifact(local_path=filename)
+    finally:
+        if os.path.exists(filename):
+            os.remove(filename)
