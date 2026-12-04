@@ -56,7 +56,6 @@ def run_pqk_kta(data_loader: BaseDataLoader, config: PqkCvConfig):
     )
     score = {}
 
-    # Cross-validation
     mf.setup_mlflow(config.experiment_name)
     with mlflow.start_run(run_name=config.run_name) as run:
         params, gamma, history = optimize_pqk_kta(

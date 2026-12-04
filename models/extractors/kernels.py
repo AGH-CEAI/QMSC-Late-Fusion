@@ -27,7 +27,6 @@ class KernelFactory:
 
     @property
     def embeddings(self):
-        """Słownik samych funkcji kodujących (czysto, bez zbędnych krotek ze słownikami)."""
         return {
             "x_angle": (
                 self.dev_angle,
@@ -51,10 +50,6 @@ class KernelFactory:
         }
 
     def get_pauli_extractor(self, emb_name: str, ansatz_fn=None):
-        """
-        Zwraca funkcję wyciągającą cechy (Pauli X, Y, Z) dla podanego embeddingu
-        oraz opcjonalnej warstwy parametrycznej (ansatz_fn).
-        """
         dev, embedding = self.embeddings[emb_name]
 
         observables = [
@@ -79,7 +74,6 @@ class KernelFactory:
         )
 
     def get_fidelity_kernel(self, emb_name: str, ansatz_fn=None):
-        """Zwraca klasyczny kernel kwantowy (oparty na wierności stanów)."""
         dev, embedding = self.embeddings[emb_name]
 
         @qml.qnode(dev)

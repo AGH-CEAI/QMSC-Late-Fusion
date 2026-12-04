@@ -28,7 +28,7 @@ def run_multiple_kta_exp():
     ansatzes = [
         qml.StronglyEntanglingLayers,
         qml.BasicEntanglerLayers,
-        qml.SimplifiedTwoDesign,
+        # qml.SimplifiedTwoDesign,
     ]
 
     # Loop over all embedding-ansatz combinations
