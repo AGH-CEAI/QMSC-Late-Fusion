@@ -91,23 +91,37 @@ def svm_accuracy_check():
     random_state = 42
     data = HiddenManifold(dim=data_dim)
 
-    kernels = kernel_functions.KernelFactory(data_dim=data_dim)
+    embeddings = (
+        kernel_functions.EMBEDDINGS_AMPLITUDE
+        | kernel_functions.EMBEDDINGS_ANGLE
+    )
 
     print("\nQ Kernels:\n")
-    for name, kernel in kernels.kernels.items():
+    for embedding in embeddings:
+        extractor = kernel_functions.get_fidelity_kernel(
+            embedding_name=embedding,
+            device_name="lighting.qubit",
+            n_features=data_dim,
+        )
         print(
-            name,
+            embedding,
             svm_precomputed_kernel_accuracy(
-                data=data, kernel=kernel, random_state=random_state
+                data=data, kernel=extractor, random_state=random_state
             ),
         )
 
     print("\n\nPQK:\n")
-    for name, kernel in kernels.pauli_vectors.items():
-        acc = svm_pqk_rbf_accuracy(
-            data=data, pqk_func=kernel, random_state=random_state
+    for embedding in embeddings:
+        extractor = kernel_functions.get_pauli_extractor(
+            embedding_name=embedding,
+            ansatz=None,
+            device_name="lighting.qubit",
+            n_features=data_dim,
         )
-        print(f"{name} : {acc}")
+        acc = svm_pqk_rbf_accuracy(
+            data=data, pqk_func=extractor, random_state=random_state
+        )
+        print(f"{embedding} : {acc}")
 
 
 def svm_quantum_improvement():
@@ -116,14 +130,22 @@ def svm_quantum_improvement():
     random_state = 42
     data = HiddenManifold(dim=data_dim)
 
-    kernels = kernel_functions.KernelFactory(data_dim=data_dim)
-
+    embeddings = (
+        kernel_functions.EMBEDDINGS_AMPLITUDE
+        | kernel_functions.EMBEDDINGS_ANGLE
+    )
     print("\n\nPQK:\n")
-    for name, kernel in kernels.pauli_vectors.items():
-        imp_count = svm_compare_preds_quantum_and_classic(
-            data=data, pqk_func=kernel, random_state=random_state
+    for embedding in embeddings:
+        extractor = kernel_functions.get_pauli_extractor(
+            embedding_name=embedding,
+            ansatz=None,
+            device_name="lighting.qubit",
+            n_features=data_dim,
         )
-        print(f"{name} : {imp_count}")
+        imp_count = svm_compare_preds_quantum_and_classic(
+            data=data, pqk_func=extractor, random_state=random_state
+        )
+        print(f"{embedding} : {imp_count}")
 
 
 def svm_g_difference_check():
@@ -132,20 +154,34 @@ def svm_g_difference_check():
     data = HiddenManifold(dim=data_dim)
     x_train, y_train = data.get_train()
 
-    kernels = kernel_functions.KernelFactory(data_dim=data_dim)
+    embeddings = (
+        kernel_functions.EMBEDDINGS_AMPLITUDE
+        | kernel_functions.EMBEDDINGS_ANGLE
+    )
     rbf = kernel_functions.classical_rbf_kernel(
         x_train, gamma=kernel_functions.calculate_gamma(x_train)
     )
 
     print("\nQ Kernels:\n")
-    for name, kernel in kernels.kernels.items():
-        q_kernel = qml.kernels.square_kernel_matrix(x_train, kernel)
-        print(f"{name} : {compute_g(rbf, q_kernel)}")
+    for embedding in embeddings:
+        extractor = kernel_functions.get_fidelity_kernel(
+            embedding_name=embedding,
+            device_name="lighting.qubit",
+            n_features=data_dim,
+        )
+        q_kernel = qml.kernels.square_kernel_matrix(x_train, extractor)
+        print(f"{embedding} : {compute_g(rbf, q_kernel)}")
 
     print("\n\nPQK:\n")
-    for name, kernel in kernels.pauli_vectors.items():
-        new_input = kernel(x_train)
+    for embedding in embeddings:
+        extractor = kernel_functions.get_pauli_extractor(
+            embedding_name=embedding,
+            ansatz=None,
+            device_name="lighting.qubit",
+            n_features=data_dim,
+        )
+        new_input = extractor(x_train)
         q_kernel = kernel_functions.classical_rbf_kernel(
             new_input, gamma=kernel_functions.calculate_gamma(new_input)
         )
-        print(f"{name} : {compute_g(rbf, q_kernel)}")
+        print(f"{embedding} : {compute_g(rbf, q_kernel)}")

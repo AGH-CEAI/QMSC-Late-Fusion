@@ -2,17 +2,23 @@ import pennylane as qml
 
 from core.kta_experiment_runner import PqkCvConfig, run_pqk_kta, run_pqk_kta_cv
 from data.hidden_manifold import HiddenManifold
-from models.extractors.kernels import KernelFactory
+from models.extractors.kernels import (
+    EMBEDDINGS_AMPLITUDE,
+    EMBEDDINGS_ANGLE,
+    how_many_wires,
+)
 
 
 def run_single_kta_exp():
     dataset = HiddenManifold()
-    kernel_factory = KernelFactory(6)
     ansatz = qml.StronglyEntanglingLayers
 
     config = PqkCvConfig(
         params_shape=ansatz.shape(
-            n_layers=1, n_wires=len(kernel_factory.dev_amp.wires)
+            n_layers=1,
+            n_wires=how_many_wires(
+                embedding_name="r2_amplitude", n_features=6
+            ),
         ),
         lr=0.1,
         ansatz=ansatz,
@@ -24,7 +30,7 @@ def run_single_kta_exp():
 
 def run_multiple_kta_exp():
     dataset = HiddenManifold()
-    kernel_factory = KernelFactory(6)
+    embeddings = EMBEDDINGS_AMPLITUDE | EMBEDDINGS_ANGLE
     ansatzes = [
         qml.StronglyEntanglingLayers,
         qml.BasicEntanglerLayers,
@@ -33,14 +39,14 @@ def run_multiple_kta_exp():
 
     # Loop over all embedding-ansatz combinations
     for ansatz in ansatzes:
-        for emb in kernel_factory.embeddings:
+        for emb in embeddings:
             config = PqkCvConfig(
                 run_name=f"KTA {emb}–{ansatz.__name__}",
                 embedding=emb,
                 ansatz=ansatz,
                 params_shape=ansatz.shape(
                     n_layers=1,
-                    n_wires=len(kernel_factory.embeddings[emb][0].wires),
+                    n_wires=how_many_wires(embedding_name=emb, n_features=6),
                 ),
                 n_folds=0,
                 steps=200,

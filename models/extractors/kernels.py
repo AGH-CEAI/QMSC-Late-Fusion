@@ -1,6 +1,7 @@
 import math
 from dataclasses import dataclass, field
 from functools import partial
+from typing import Callable
 
 import pennylane as qml
 import pennylane.numpy as np
@@ -14,92 +15,82 @@ def repeated_amplitude_encoding(x, wires, n_repeats=1):
         qml.AmplitudeEmbedding(x, wires=wires, pad_with=True, normalize=True)
 
 
-@dataclass
-class KernelFactory:
-    data_dim: int
-    dev_angle: qml.device = field(init=False)  # pyright: ignore[reportGeneralTypeIssues]
-    dev_amp: qml.device = field(init=False)  # pyright: ignore[reportGeneralTypeIssues]
+EMBEDDINGS_ANGLE = {
+    "x_angle": partial(qml.AngleEmbedding, rotation="X"),
+    "y_angle": partial(qml.AngleEmbedding, rotation="Y"),
+    "iqp": partial(qml.IQPEmbedding, n_repeats=1),
+    "r2_iqp": partial(qml.IQPEmbedding, n_repeats=2),
+    "r3_iqp": partial(qml.IQPEmbedding, n_repeats=3),
+}
+EMBEDDINGS_AMPLITUDE = {
+    "amplitude": partial(repeated_amplitude_encoding, n_repeats=1),
+    "r2_amplitude": partial(repeated_amplitude_encoding, n_repeats=2),
+}
 
-    def __post_init__(self):
-        self.dev_angle = qml.device("lightning.qubit", wires=self.data_dim)
-        n_wires_amp = math.ceil(math.log(self.data_dim, 2))
-        self.dev_amp = qml.device("lightning.qubit", wires=n_wires_amp)
+EMBEDDINGS = EMBEDDINGS_ANGLE | EMBEDDINGS_AMPLITUDE
 
-    @property
-    def embeddings(self):
-        return {
-            "x_angle": (
-                self.dev_angle,
-                partial(qml.AngleEmbedding, rotation="X"),
-            ),
-            "y_angle": (
-                self.dev_angle,
-                partial(qml.AngleEmbedding, rotation="Y"),
-            ),
-            "amplitude": (
-                self.dev_amp,
-                partial(repeated_amplitude_encoding, n_repeats=1),
-            ),
-            "r2_amplitude": (
-                self.dev_amp,
-                partial(repeated_amplitude_encoding, n_repeats=2),
-            ),
-            "iqp": (self.dev_angle, qml.IQPEmbedding),
-            "r2_iqp": (self.dev_angle, partial(qml.IQPEmbedding, n_repeats=2)),
-            "r3_iqp": (self.dev_angle, partial(qml.IQPEmbedding, n_repeats=3)),
-        }
 
-    def get_pauli_extractor(self, emb_name: str, ansatz_fn=None):
-        dev, embedding = self.embeddings[emb_name]
+def how_many_wires(embedding_name: str, n_features: int):
+    if embedding_name in EMBEDDINGS_ANGLE:
+        n_wires = n_features
+    elif embedding_name in EMBEDDINGS_AMPLITUDE:
+        n_wires = math.ceil(math.log(n_features, 2))
+    else:
+        raise ValueError(f"Embedding {embedding_name} is not supported.")
+    return n_wires
 
-        observables = [
-            obs(i)
-            for i in dev.wires
-            for obs in (qml.PauliX, qml.PauliY, qml.PauliZ)
-        ]
 
-        @qml.qnode(dev)
-        def pauli_qnode(x, params=None):
-            # 1. Warstwa kodowania danych
-            embedding(x, wires=dev.wires)
+def get_pauli_extractor(
+    embedding_name: str,
+    device_name: str,
+    ansatz_fn: Callable | None,
+    n_features: int,
+):
+    """Returns the function that transforms the input set of features into Pauli strings with quantum circuit"""
+    embedding = EMBEDDINGS[embedding_name]
+    dev = qml.device(
+        name=device_name,
+        wires=how_many_wires(
+            embedding_name=embedding_name, n_features=n_features
+        ),
+    )
 
-            # 2. Opcjonalna warstwa trenowalna (np. BasicEntanglerLayers)
-            if ansatz_fn is not None and params is not None:
-                ansatz_fn(params, wires=dev.wires)
+    observables = [
+        obs(i)
+        for i in dev.wires
+        for obs in (qml.PauliX, qml.PauliY, qml.PauliZ)
+    ]
 
-            return [qml.expval(obs) for obs in observables]
+    @qml.qnode(dev)
+    def pauli_qnode(x, params=None):
+        embedding(x, wires=dev.wires)
 
-        return lambda X, params=None: np.stack(
-            [pauli_qnode(x, params) for x in X]
-        )
+        if ansatz_fn is not None and params is not None:
+            ansatz_fn(params, wires=dev.wires)
 
-    def get_fidelity_kernel(self, emb_name: str, ansatz_fn=None):
-        dev, embedding = self.embeddings[emb_name]
+        return [qml.expval(obs) for obs in observables]
 
-        @qml.qnode(dev)
-        def kernel_qnode(x1, x2, params=None):
-            embedding(x1, wires=dev.wires)
-            if ansatz_fn is not None and params is not None:
-                ansatz_fn(params, wires=dev.wires)
-                qml.adjoint(ansatz_fn)(params, wires=dev.wires)
-            qml.adjoint(embedding)(x2, wires=dev.wires)
-            return qml.probs(wires=dev.wires)
+    return lambda X, params=None: np.stack([pauli_qnode(x, params) for x in X])
 
-        return lambda x1, x2, params=None: kernel_qnode(x1, x2, params)[0]
 
-    @property
-    def kernels(self, ansatz_fn=None):
-        return {
-            name: self.get_fidelity_kernel(name, ansatz_fn)
-            for name in self.embeddings
-        }
+def get_fidelity_kernel(
+    embedding_name: str, device_name: str, n_features: int
+):
+    embedding = EMBEDDINGS[embedding_name]
+    dev = qml.device(
+        name=device_name,
+        wires=how_many_wires(
+            embedding_name=embedding_name, n_features=n_features
+        ),
+    )
 
-    @property
-    def pauli_vectors(self, ansatz_fn=None):
-        return {
-            name: self.get_pauli_extractor(name, ansatz_fn)
-            for name in self.embeddings
-        }
+    @qml.qnode(dev)
+    def kernel_qnode(x1, x2, params=None):
+        embedding(x1, wires=dev.wires)
+        qml.adjoint(embedding)(x2, wires=dev.wires)
+        return qml.probs(wires=dev.wires)
+
+    return lambda x1, x2, params=None: kernel_qnode(x1, x2, params)[0]
 
 
 def classical_rbf_kernel(X, gamma=1.0):

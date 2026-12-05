@@ -8,7 +8,7 @@ from sklearn.model_selection import StratifiedKFold, train_test_split
 import utils.mlflow as mf
 from data.base import BaseDataLoader
 from kernel_learning.kta import optimize_pqk_kta, pqk_kta_cost
-from models.extractors.kernels import KernelFactory
+from models.extractors.kernels import get_pauli_extractor
 
 # pyright: reportAttributeAccessIssue=false
 
@@ -30,6 +30,7 @@ class PqkCvConfig:
     embedding: str = "amplitude"
     ansatz: Callable | None = None
     params_shape: tuple = (0, 0)
+    device: str = "lighting.qubit"
 
     # Classical Kernel
     classical_kernel: str = "rbf"
@@ -50,10 +51,14 @@ def run_pqk_kta(data_loader: BaseDataLoader, config: PqkCvConfig):
     )
 
     np.random.seed(config.seed)
-    kernel_factory = KernelFactory(data_dim=config.n_features)
-    extractor = kernel_factory.get_pauli_extractor(
-        emb_name=config.embedding, ansatz_fn=config.ansatz
+
+    extractor = get_pauli_extractor(
+        embedding_name=config.embedding,
+        ansatz=config.ansatz,
+        device_name=config.device,
+        n_features=config.n_features,
     )
+
     score = {}
 
     mf.setup_mlflow(config.experiment_name)
@@ -101,9 +106,11 @@ def run_pqk_kta_cv(data_loader: BaseDataLoader, config: PqkCvConfig):
     )
 
     np.random.seed(config.seed)
-    kernel_factory = KernelFactory(data_dim=config.n_features)
-    extractor = kernel_factory.get_pauli_extractor(
-        emb_name=config.embedding, ansatz_fn=config.ansatz
+    extractor = get_pauli_extractor(
+        embedding_name=config.embedding,
+        ansatz=config.ansatz,
+        device_name=config.device,
+        n_features=config.n_features,
     )
     score = {}
 
