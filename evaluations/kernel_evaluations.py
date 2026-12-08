@@ -60,21 +60,28 @@ def svm_compare_preds_quantum_and_classic(data, pqk_func, random_state):
     return corected.sum()
 
 
-def compute_g(K_classical, K_quantum, eps=1e-7):
+def compute_g(K_base, K_competitor, eps=1e-7):
     """
     Compute geometric difference g between classical and quantum kernels.
+    Higher result means K_competitor have chance to learn better than K_base,
+    when result ~1 means K_base can learn as good or better than K_competitor.
     Formula: g = sqrt( || sqrt(K_quantum) @ inv(K_classical) @ sqrt(K_quantum) || )
 
     Source: https://pennylane.ai/demos/tutorial_huang_geometric_kernel_difference
     """
-    N = K_classical.shape[0]
+    N = K_base.shape[0]
+
+    if np.trace(K_base) != N or np.trace(K_competitor) != N:
+        raise ValueError(
+            "Trace of kernels must equal to N to compute g difference."
+        )
 
     # Regularize and invert K_classical
-    Kc_reg = K_classical + eps * np.eye(N)
+    Kc_reg = K_base + eps * np.eye(N)
     Kc_inv = np.linalg.inv(Kc_reg)
 
     # Compute the square root of the quantum kernel
-    sqrt_Kq = sqrtm(K_quantum)
+    sqrt_Kq = sqrtm(K_competitor)
     # Construct M = sqrt(Kq) @ Kc⁻¹ @ sqrt(Kq)
     M = sqrt_Kq @ Kc_inv @ sqrt_Kq
 
