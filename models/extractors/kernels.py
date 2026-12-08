@@ -1,5 +1,6 @@
+import importlib
 import math
-from dataclasses import dataclass, field
+import re
 from functools import partial
 from typing import Callable
 
@@ -111,3 +112,14 @@ def calculate_gamma(vectors):
     d = vectors.shape[1]
     var = np.var(vectors)
     return 1.0 / (d * var) if var > 1e-8 else 1.0
+
+
+def load_class_from_str(class_str: str):
+    """Transforms string '<class 'pkg.mod.Class'>' to class object."""
+    full_path = re.search(r"'(.+?)'", class_str).group(1)  # pyright: ignore[reportOptionalMemberAccess]
+    module_name, class_name = full_path.rsplit(".", 1)
+    module = importlib.import_module(module_name)
+    return getattr(module, class_name)
+
+
+# def load_pqk_from_mlflow(run_id: str):
