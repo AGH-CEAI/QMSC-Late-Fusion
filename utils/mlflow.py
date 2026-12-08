@@ -133,3 +133,14 @@ def log_numpy_artifact(filename: str, **kwargs):
     finally:
         if os.path.exists(filename):
             os.remove(filename)
+
+
+################################################################################
+# MLFLOW LOAD #################################################################
+################################################################################
+
+
+def get_run_params(run_id: str):
+    mlflow.set_tracking_uri(os.environ["MLFLOW_TRACKING_URI"])
+    run = mlflow.get_run(run_id=run_id)
+    return run.data.params
