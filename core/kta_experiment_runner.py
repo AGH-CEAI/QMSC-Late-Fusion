@@ -38,10 +38,9 @@ class PqkCvConfig:
 
 
 def run_pqk_kta(data_loader: BaseDataLoader, config: PqkCvConfig):
-    # Load data
+    # Load and split data
     X, y = data_loader.get_train()
 
-    # Build cross-validator
     X_train, X_test, y_train, y_test = train_test_split(
         X,
         y,
