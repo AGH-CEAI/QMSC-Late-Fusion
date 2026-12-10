@@ -30,7 +30,7 @@ class PqkCvConfig:
     embedding: str = "amplitude"
     ansatz: Callable | None = None
     params_shape: tuple = (0, 0)
-    device: str = "lighting.qubit"
+    device: str = "lightning.qubit"
 
     # Classical Kernel
     classical_kernel: str = "rbf"

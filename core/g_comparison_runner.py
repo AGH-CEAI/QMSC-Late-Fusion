@@ -6,14 +6,12 @@ import mlflow
 import mlflow.artifacts
 import numpy
 from pennylane import numpy as np
-from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.model_selection import train_test_split
 
 import utils.mlflow as mf
 from data.base import BaseDataLoader
 from evaluations.kernel_evaluations import compute_g
-from kernel_learning.kta import optimize_pqk_kta, pqk_kta_cost
 from models.extractors.kernels import (
-    KernelFactory,
     calculate_gamma,
     get_pauli_extractor,
     load_class_from_str,
@@ -44,18 +42,23 @@ class PqkGCompareConfig:
     val_size: float | int = 0.2
 
     # Kernel base
-    kernel_1: ProjQuantKernel = ProjQuantKernel()
+    kernel_1: ProjQuantKernel | None = None
 
     # Kernel competitor
-    kernel_2: ProjQuantKernel = ProjQuantKernel()
+    kernel_2: ProjQuantKernel | None = None
 
 
 def run_g_comparison(config: PqkGCompareConfig):
     np.random.seed(config.seed)
 
     score = {}
-    kernel_1 = config.kernel_1.kernel
-    kernel_2 = config.kernel_2.kernel
+    if config.kernel_1 and config.kernel_2:
+        kernel_1 = config.kernel_1.kernel
+        kernel_2 = config.kernel_2.kernel
+    else:
+        raise ValueError(
+            "Config needs both kernel_1 and kernel_2 to run run_g_comparison"
+        )
 
     mf.setup_mlflow(config.experiment_name)
     with mlflow.start_run(run_name=config.run_name) as run:
@@ -71,23 +74,23 @@ def run_g_comparison(config: PqkGCompareConfig):
 def get_ProjQuantKernel_from_run_id(run_id: str, x) -> ProjQuantKernel:
     run_params: dict[str, Any] = mf.get_run_params(run_id=run_id)
     local_path = mlflow.artifacts.download_artifacts(
-        run_id=run_id, artifact_path="weights.npz"
+        run_id=run_id, artifact_path="trained_params.npz"
     )
     with np.load(local_path) as data:
         weights = data["weights"]
         gamma = data["gamma"].item()
 
     pqk = ProjQuantKernel(
-        embedding=run_params["embedding_name"],
-        ansatz=load_class_from_str(run_params["ansatz_fn"]),
+        embedding=run_params["embedding"],
+        ansatz=load_class_from_str(run_params["ansatz"]),
         params=weights,
         gamma=gamma,
         kta_run_id=run_id,
     )
 
     extractor = get_pauli_extractor(
-        embedding_name=run_params["embedding_name"],
-        device_name=run_params["device_name"],
+        embedding_name=pqk.embedding,
+        device_name="lightning.qubit",
         ansatz_fn=pqk.ansatz,
         n_features=int(run_params["n_features"]),
     )
