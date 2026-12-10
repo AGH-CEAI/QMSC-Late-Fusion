@@ -71,7 +71,7 @@ def run_g_comparison(config: PqkGCompareConfig):
         mf.log_numpy_artifact(filename="Kernel_2", kernel=kernel_2)
 
 
-def get_ProjQuantKernel_from_run_id(run_id: str, x) -> ProjQuantKernel:
+def get_ProjQuantKernel_from_run_id(run_id: str) -> ProjQuantKernel:
     run_params: dict[str, Any] = mf.get_run_params(run_id=run_id)
     local_path = mlflow.artifacts.download_artifacts(
         run_id=run_id, artifact_path="trained_params.npz"
@@ -87,16 +87,21 @@ def get_ProjQuantKernel_from_run_id(run_id: str, x) -> ProjQuantKernel:
         gamma=gamma,
         kta_run_id=run_id,
     )
+    return pqk
 
+
+def compute_kernel_matrix(
+    pqk: ProjQuantKernel, x: numpy.ndarray
+) -> ProjQuantKernel:
     extractor = get_pauli_extractor(
         embedding_name=pqk.embedding,
         device_name="lightning.qubit",
         ansatz_fn=pqk.ansatz,
-        n_features=int(run_params["n_features"]),
+        n_features=x.shape[1],
     )
-    new_x_val = extractor(x, weights)
+    new_x_val = extractor(x, pqk.params)
 
-    pqk.kernel = rbf_gram_matrix(features=new_x_val, gamma=gamma)
+    pqk.kernel = rbf_gram_matrix(features=new_x_val, gamma=pqk.gamma)
 
     return pqk
 
@@ -130,7 +135,9 @@ def run_g_comparison_all_to_all(
     ]
     # Load configs from run ids
     for run_id in run_ids:
-        all_configs.append(get_ProjQuantKernel_from_run_id(run_id))
+        pqk = get_ProjQuantKernel_from_run_id(run_id)
+        pqk.kernel = compute_kernel_matrix(pqk=pqk, x=X_val)  # pyright: ignore[reportArgumentType]
+        all_configs.append()
 
     # all combinations checked
     for pqks_compete in combinations(all_configs, 2):
