@@ -1,0 +1,138 @@
+from dataclasses import asdict, dataclass
+from itertools import combinations
+from typing import Any, Callable, List
+
+import mlflow
+import mlflow.artifacts
+import numpy
+from pennylane import numpy as np
+from sklearn.model_selection import StratifiedKFold, train_test_split
+
+import utils.mlflow as mf
+from data.base import BaseDataLoader
+from evaluations.kernel_evaluations import compute_g
+from kernel_learning.kta import optimize_pqk_kta, pqk_kta_cost
+from models.extractors.kernels import (
+    KernelFactory,
+    calculate_gamma,
+    get_pauli_extractor,
+    load_class_from_str,
+    rbf_gram_matrix,
+)
+
+# pyright: reportAttributeAccessIssue=false
+
+
+@dataclass
+class ProjQuantKernel:
+    embedding: str = ""
+    ansatz: Callable | None = None
+    params: numpy.ndarray | None = None
+    classical_kernel: str = "rbf"
+    gamma: float = 1.0
+    kta_run_id: str = ""
+    kernel: numpy.ndarray | None = None
+
+
+@dataclass
+class PqkGCompareConfig:
+    experiment_name: str = "PQK Hidden Manifold G Difference"
+    run_name: str = "G-difference"
+    seed: int = 42
+    n_folds: int = 5
+    n_features: int = 6
+    val_size: float | int = 0.2
+
+    # Kernel base
+    kernel_1: ProjQuantKernel = ProjQuantKernel()
+
+    # Kernel competitor
+    kernel_2: ProjQuantKernel = ProjQuantKernel()
+
+
+def run_g_comparison(config: PqkGCompareConfig):
+    np.random.seed(config.seed)
+
+    score = {}
+    kernel_1 = config.kernel_1.kernel
+    kernel_2 = config.kernel_2.kernel
+
+    mf.setup_mlflow(config.experiment_name)
+    with mlflow.start_run(run_name=config.run_name) as run:
+        score["G_Diff_1_2"] = compute_g(K_base=kernel_1, K_competitor=kernel_2)
+        score["G_Diff_2_1"] = compute_g(K_base=kernel_2, K_competitor=kernel_1)
+
+        mlflow.log_metrics(metrics=score)
+        mlflow.log_params(params=asdict(config))
+        mf.log_numpy_artifact(filename="Kernel_1", kernel=kernel_1)
+        mf.log_numpy_artifact(filename="Kernel_2", kernel=kernel_2)
+
+
+def get_ProjQuantKernel_from_run_id(run_id: str, x) -> ProjQuantKernel:
+    run_params: dict[str, Any] = mf.get_run_params(run_id=run_id)
+    local_path = mlflow.artifacts.download_artifacts(
+        run_id=run_id, artifact_path="weights.npz"
+    )
+    with np.load(local_path) as data:
+        weights = data["weights"]
+        gamma = data["gamma"].item()
+
+    pqk = ProjQuantKernel(
+        embedding=run_params["embedding_name"],
+        ansatz=load_class_from_str(run_params["ansatz_fn"]),
+        params=weights,
+        gamma=gamma,
+        kta_run_id=run_id,
+    )
+
+    extractor = get_pauli_extractor(
+        embedding_name=run_params["embedding_name"],
+        device_name=run_params["device_name"],
+        ansatz_fn=pqk.ansatz,
+        n_features=int(run_params["n_features"]),
+    )
+    new_x_val = extractor(x, weights)
+
+    pqk.kernel = rbf_gram_matrix(features=new_x_val, gamma=gamma)
+
+    return pqk
+
+
+def run_g_comparison_all_to_all(
+    data_loader: BaseDataLoader, config: PqkGCompareConfig, run_ids: List[str]
+):
+    # Load and split dataset
+    X, y = data_loader.get_train()
+
+    _, X_val, _, _ = train_test_split(
+        X,
+        y,
+        test_size=config.val_size,
+        shuffle=True,
+        random_state=config.seed,
+    )
+
+    # Add classical rbf kernel
+    gamma = calculate_gamma(X_val)
+    all_configs: List[ProjQuantKernel] = [
+        ProjQuantKernel(
+            embedding="",
+            ansatz=None,
+            params=None,
+            classical_kernel="rbf",
+            gamma=gamma,
+            kta_run_id="",
+            kernel=rbf_gram_matrix(features=X_val, gamma=gamma),
+        )
+    ]
+    # Load configs from run ids
+    for run_id in run_ids:
+        all_configs.append(get_ProjQuantKernel_from_run_id(run_id))
+
+    # all combinations checked
+    for pqks_compete in combinations(all_configs, 2):
+        config.kernel_1 = pqks_compete[0]
+        config.kernel_2 = pqks_compete[1]
+        run_g_comparison(config)
+
+    # Repeat for different dataset
