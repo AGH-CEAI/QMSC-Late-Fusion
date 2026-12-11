@@ -6,6 +6,7 @@ import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
+from cloudpickle import k
 from mlflow.models import infer_signature
 from sklearn.metrics import get_scorer
 
@@ -49,8 +50,12 @@ def log_params(config: Dict[str, Any]) -> None:
                 mlflow.log_param(key=f"{prefix}{key}", value=value)
 
     mlflow.set_tag("hostname", socket.gethostname())
-    mlflow.set_tag("model_name", config["model_name"])
     log_nested_params(config)
+
+
+def set_tags(tags: dict[str, Any]):
+    for tag in tags:
+        mlflow.set_tag(key=tag, value=tags[tag])
 
 
 ################################################################################
