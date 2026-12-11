@@ -5,6 +5,7 @@ from typing import Any, Callable, List
 import mlflow
 import mlflow.artifacts
 import numpy
+from numpy._typing._array_like import NDArray
 from pennylane import numpy as np
 from sklearn.model_selection import train_test_split
 
@@ -66,9 +67,51 @@ def run_g_comparison(config: PqkGCompareConfig):
         score["G_Diff_2_1"] = compute_g(K_base=kernel_2, K_competitor=kernel_1)
 
         mlflow.log_metrics(metrics=score)
-        mlflow.log_params(params=asdict(config))
+        mf.log_params(config=asdict(config))
         mf.log_numpy_artifact(filename="Kernel_1", kernel=kernel_1)
         mf.log_numpy_artifact(filename="Kernel_2", kernel=kernel_2)
+
+
+def run_g_comparison_all_to_all(
+    data_loader: BaseDataLoader, config: PqkGCompareConfig, run_ids: List[str]
+):
+    # Load and split dataset
+    X, y = data_loader.get_train()
+
+    _, X_val, _, _ = train_test_split(
+        X,
+        y,
+        test_size=config.val_size,
+        shuffle=True,
+        random_state=config.seed,
+    )
+
+    # Add classical rbf kernel
+    gamma = calculate_gamma(X_val)
+    all_pqks: List[ProjQuantKernel] = [
+        ProjQuantKernel(
+            embedding="",
+            ansatz=None,
+            params=None,
+            classical_kernel="rbf",
+            gamma=gamma,
+            kta_run_id="",
+            kernel=rbf_gram_matrix(features=X_val, gamma=gamma),
+        )
+    ]
+    # Load configs from run ids
+    for run_id in run_ids:
+        pqk = get_ProjQuantKernel_from_run_id(run_id)
+        pqk.kernel = compute_kernel_matrix(pqk=pqk, x=X_val)  # pyright: ignore[reportArgumentType]
+        all_pqks.append(pqk)
+
+    # all combinations checked
+    for pqks_compete in combinations(all_pqks, 2):
+        config.kernel_1 = pqks_compete[0]
+        config.kernel_2 = pqks_compete[1]
+        run_g_comparison(config)
+
+    # Repeat for different dataset
 
 
 def get_ProjQuantKernel_from_run_id(run_id: str) -> ProjQuantKernel:
@@ -92,7 +135,7 @@ def get_ProjQuantKernel_from_run_id(run_id: str) -> ProjQuantKernel:
 
 def compute_kernel_matrix(
     pqk: ProjQuantKernel, x: numpy.ndarray
-) -> ProjQuantKernel:
+) -> NDArray[Any]:
     extractor = get_pauli_extractor(
         embedding_name=pqk.embedding,
         device_name="lightning.qubit",
@@ -101,48 +144,4 @@ def compute_kernel_matrix(
     )
     new_x_val = extractor(x, pqk.params)
 
-    pqk.kernel = rbf_gram_matrix(features=new_x_val, gamma=pqk.gamma)
-
-    return pqk
-
-
-def run_g_comparison_all_to_all(
-    data_loader: BaseDataLoader, config: PqkGCompareConfig, run_ids: List[str]
-):
-    # Load and split dataset
-    X, y = data_loader.get_train()
-
-    _, X_val, _, _ = train_test_split(
-        X,
-        y,
-        test_size=config.val_size,
-        shuffle=True,
-        random_state=config.seed,
-    )
-
-    # Add classical rbf kernel
-    gamma = calculate_gamma(X_val)
-    all_configs: List[ProjQuantKernel] = [
-        ProjQuantKernel(
-            embedding="",
-            ansatz=None,
-            params=None,
-            classical_kernel="rbf",
-            gamma=gamma,
-            kta_run_id="",
-            kernel=rbf_gram_matrix(features=X_val, gamma=gamma),
-        )
-    ]
-    # Load configs from run ids
-    for run_id in run_ids:
-        pqk = get_ProjQuantKernel_from_run_id(run_id)
-        pqk.kernel = compute_kernel_matrix(pqk=pqk, x=X_val)  # pyright: ignore[reportArgumentType]
-        all_configs.append()
-
-    # all combinations checked
-    for pqks_compete in combinations(all_configs, 2):
-        config.kernel_1 = pqks_compete[0]
-        config.kernel_2 = pqks_compete[1]
-        run_g_comparison(config)
-
-    # Repeat for different dataset
+    return rbf_gram_matrix(features=new_x_val, gamma=pqk.gamma)
