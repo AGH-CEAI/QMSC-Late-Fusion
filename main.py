@@ -8,7 +8,7 @@ def main():
     with open("config/config.yaml", "r") as f:
         config = yaml.safe_load(f)
 
-    exp.test_exp()
+    exp.g_compare_best_pqks()
 
 
 if __name__ == "__main__":
